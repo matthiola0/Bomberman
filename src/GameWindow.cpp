@@ -3,6 +3,10 @@
 #include <iostream>
 #include <cmath>
 #include <cstdlib>
+#include <queue>
+#include <algorithm>
+#include <vector>
+
 
 #define WHITE al_map_rgb(255, 255, 255)
 #define BLACK al_map_rgb(0, 0, 0)
@@ -263,7 +267,8 @@ GameWindow::game_update()
         }
 
         update_ai(player3, moving3);
-        update_ai(player4, moving4);
+        update_smart_ai(player4, moving4);
+
 
         menu->Change_Time();
     }
@@ -1288,3 +1293,124 @@ void GameWindow::draw_end() {
     al_flip_display();
 }
 
+
+
+void GameWindow::update_smart_ai(int player_idx, bool &moving_flag) {
+    if (bandmemberSet.empty() || player_idx < 0 || player_idx >= (int)bandmemberSet.size()) return;
+    if (!bandmemberSet[player_idx]) return;
+
+    int ai_x = bandmemberSet[player_idx]->getX();
+    int ai_y = bandmemberSet[player_idx]->getY();
+    int grid_x = (ai_x + grid_width / 2) / grid_width;
+    int grid_y = (ai_y + grid_height / 2) / grid_height;
+    int lw = level->getWidth();
+    int lh = level->getHeight();
+    int ai_idx = grid_y * lw + grid_x;
+
+    // 1. Danger avoidance (Highest Priority)
+    int danger_dir = -1;
+    float min_dist_sq = 999999.0f;
+    for (auto b : bombSet) {
+        if (b && b->get_counter() > 40) { // Imminent danger
+            float dx = (float)(b->getX() - ai_x);
+            float dy = (float)(b->getY() - ai_y);
+            float d2 = dx*dx + dy*dy;
+            if (d2 < 2.5 * grid_width * grid_width) {
+                if (d2 < min_dist_sq) {
+                    min_dist_sq = d2;
+                    if (abs(dx) > abs(dy)) danger_dir = (dx > 0) ? LEFT : RIGHT;
+                    else danger_dir = (dy > 0) ? UP : DOWN;
+                }
+            }
+        }
+    }
+
+    if (danger_dir != -1 && can_move(player_idx, danger_dir)) {
+        bandmemberSet[player_idx]->changeDir(danger_dir);
+        moving_flag = true;
+        return;
+    }
+
+    // 2. Chase player 1 along the shortest path (BFS over road cells)
+    if (!bandmemberSet[player1]) return;
+    int target_x = (bandmemberSet[player1]->getX() + grid_width / 2) / grid_width;
+    int target_y = (bandmemberSet[player1]->getY() + grid_height / 2) / grid_height;
+    int target_idx = target_y * lw + target_x;
+
+    if (ai_idx != target_idx) {
+        std::queue<int> q;
+        std::vector<int> parent(NumOfGrid, -1);
+        std::vector<bool> visited(NumOfGrid, false);
+        q.push(ai_idx);
+        visited[ai_idx] = true;
+        bool found = false;
+
+        while (!q.empty()) {
+            int cur = q.front();
+            q.pop();
+            if (cur == target_idx) {
+                found = true;
+                break;
+            }
+            for (int d = LEFT; d <= DOWN; d++) {
+                int nx = (cur % lw) + axis_x[d];
+                int ny = (cur / lw) + axis_y[d];
+                int next = ny * lw + nx;
+                if (nx >= 0 && nx < lw && ny >= 0 && ny < lh && !visited[next] && level->isRoad(next)) {
+                    visited[next] = true;
+                    parent[next] = cur;
+                    q.push(next);
+                }
+            }
+        }
+
+        if (found) {
+            // Walk back from the target to the first step after the start
+            int step = target_idx;
+            while (parent[step] != -1 && parent[step] != ai_idx) step = parent[step];
+
+            int step_x = step % lw;
+            int step_y = step / lw;
+            int dir = -1;
+            if (step_x < grid_x) dir = LEFT;
+            else if (step_x > grid_x) dir = RIGHT;
+            else if (step_y < grid_y) dir = UP;
+            else if (step_y > grid_y) dir = DOWN;
+
+            if (dir != -1 && can_move(player_idx, dir)) {
+                bandmemberSet[player_idx]->changeDir(dir);
+                moving_flag = true;
+            }
+        } else {
+            // No road-only path: fall back to the standard AI
+            update_ai(player_idx, moving_flag);
+        }
+    }
+
+    // 3. Bomb when next to a stone or an opponent's tile, but not on its own tile
+    bool target_nearby = false;
+    for (int d = LEFT; d <= DOWN; d++) {
+        int nx = grid_x + axis_x[d];
+        int ny = grid_y + axis_y[d];
+        int next = ny * lw + nx;
+        if (nx >= 0 && nx < lw && ny >= 0 && ny < lh &&
+            (level->isStone(next) || (level->haveColor(next) && level->get_character(next) != player_idx))) {
+            target_nearby = true;
+            break;
+        }
+    }
+
+    bool on_own_tile = level->haveColor(ai_idx) && level->get_character(ai_idx) == player_idx;
+    if (target_nearby && (rand() % 60 == 0) && !on_own_tile) {
+        bool already_bombed = false;
+        for (auto b : bombSet) {
+            if (b && b->getX() == grid_x * grid_width && b->getY() == grid_y * grid_height) {
+                already_bombed = true;
+                break;
+            }
+        }
+        if (!already_bombed) {
+            bombSet.push_back(new Bomb(ai_x, ai_y, BandMemberClass[player_idx]));
+        }
+    }
+}
