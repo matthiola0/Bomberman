@@ -549,8 +549,8 @@ void GameWindow::update_ai(int player_idx, bool &moving_flag) {
     if (rand() % 120 == 0) {
         int x = bandmemberSet[player_idx]->getX();
         int y = bandmemberSet[player_idx]->getY();
-        int grid_x = (x + grid_width / 2) / grid_width;
-        int grid_y = (y + grid_height / 2) / grid_height;
+        int grid_x = x / grid_width;
+        int grid_y = y / grid_height;
         int idx = grid_y * level->getWidth() + grid_x;
 
         // Check adjacent cells for stones
@@ -566,10 +566,11 @@ void GameWindow::update_ai(int player_idx, bool &moving_flag) {
         if (stone_nearby) {
             // Check if there's already a bomb at this location
             bool already_bombed = false;
-            int gx = (x + grid_width / 2) / grid_width * grid_width;
-            int gy = (y + grid_height / 2) / grid_height * grid_height;
+            // Bombs are stored at cell centers
+            int gx = grid_x * grid_width + grid_width / 2;
+            int gy = grid_y * grid_height + grid_height / 2;
             for (auto b : bombSet) {
-                if (b->getX() == gx && b->getY() == gy) {
+                if (b && b->getX() == gx && b->getY() == gy) {
                     already_bombed = true;
                     break;
                 }
@@ -1301,8 +1302,8 @@ void GameWindow::update_smart_ai(int player_idx, bool &moving_flag) {
 
     int ai_x = bandmemberSet[player_idx]->getX();
     int ai_y = bandmemberSet[player_idx]->getY();
-    int grid_x = (ai_x + grid_width / 2) / grid_width;
-    int grid_y = (ai_y + grid_height / 2) / grid_height;
+    int grid_x = ai_x / grid_width;
+    int grid_y = ai_y / grid_height;
     int lw = level->getWidth();
     int lh = level->getHeight();
     int ai_idx = grid_y * lw + grid_x;
@@ -1333,8 +1334,8 @@ void GameWindow::update_smart_ai(int player_idx, bool &moving_flag) {
 
     // 2. Chase player 1 along the shortest path (BFS over road cells)
     if (!bandmemberSet[player1]) return;
-    int target_x = (bandmemberSet[player1]->getX() + grid_width / 2) / grid_width;
-    int target_y = (bandmemberSet[player1]->getY() + grid_height / 2) / grid_height;
+    int target_x = bandmemberSet[player1]->getX() / grid_width;
+    int target_y = bandmemberSet[player1]->getY() / grid_height;
     int target_idx = target_y * lw + target_x;
 
     if (ai_idx != target_idx) {
@@ -1404,7 +1405,8 @@ void GameWindow::update_smart_ai(int player_idx, bool &moving_flag) {
     if (target_nearby && (rand() % 60 == 0) && !on_own_tile) {
         bool already_bombed = false;
         for (auto b : bombSet) {
-            if (b && b->getX() == grid_x * grid_width && b->getY() == grid_y * grid_height) {
+            if (b && b->getX() == grid_x * grid_width + grid_width / 2 &&
+                b->getY() == grid_y * grid_height + grid_height / 2) {
                 already_bombed = true;
                 break;
             }
