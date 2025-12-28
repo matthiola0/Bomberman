@@ -7,6 +7,11 @@
 #include <algorithm>
 #include <vector>
 
+#ifdef _WIN32
+#include <allegro5/allegro_windows.h>
+#include <imm.h>
+#endif
+
 
 #define WHITE al_map_rgb(255, 255, 255)
 #define BLACK al_map_rgb(0, 0, 0)
@@ -187,6 +192,13 @@ GameWindow::GameWindow()
 
     if (display == NULL || event_queue == NULL)
         show_err_msg(-1);
+
+#ifdef _WIN32
+    // Detach the input method from the game window. Otherwise an IME such as
+    // Microsoft Bopomofo turns key presses into VK_PROCESSKEY, even in its
+    // English mode, and Allegro never sees W, A, S, D or Space.
+    ImmAssociateContextEx(al_get_win_window_handle(display), NULL, 0);
+#endif
 
     al_init_image_addon(); // initialize the image addon
     al_init_font_addon(); // initialize the font addon

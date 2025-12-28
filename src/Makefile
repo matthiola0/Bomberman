@@ -1,6 +1,6 @@
 CXX = g++
 CXXFLAGS = -std=c++11 -Wall -I../allegro/include
-LDFLAGS = -L../allegro/lib -lallegro_monolith
+LDFLAGS = -L../allegro/lib -lallegro_monolith -limm32
 
 # Source files
 SRCS = Attack.cpp \
@@ -36,7 +36,7 @@ $(TARGET): $(OBJS)
 
 # Debug target
 debug: CXXFLAGS += -g
-debug: LDFLAGS = -L../allegro/lib -lallegro_monolith-debug
+debug: LDFLAGS = -L../allegro/lib -lallegro_monolith-debug -limm32
 debug: all
 
 clean:
